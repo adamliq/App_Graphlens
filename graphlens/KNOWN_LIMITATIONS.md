@@ -257,6 +257,13 @@ instance's configured home) to switch away from GraphLens entirely.
 
 ## Data model
 
+- **`| collect` ingestion needs `_time` set explicitly** (DATA_INGESTION.md
+  option A). `collect` indexes each event at its `_time` field, and a
+  `stats`-based search has none - `collect` then uses the search's
+  earliest time (confirmed live), so relationships can land outside the
+  toolbar's time range. Option A's example sets `_time=last_seen`; a
+  scheduled search you wrote before 1.25.1 without it should be updated.
+
 - **Evidence lookup for nodes uses a heuristic field-name mapping**
   (`evidenceQueryBuilder.NODE_TYPE_KEY_FIELD`) covering the sample node
   types (`user`, `host`, `server`, `ip`, `process`, `domain`). Other node

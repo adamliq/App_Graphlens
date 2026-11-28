@@ -92,8 +92,12 @@ Splunk's own role-based access control on the underlying search.
 
 ## Indexed relationship event schema
 
-Events in the `graphlens_relationships` index (sourcetype
-`graphlens:relationship`, see `default/props.conf`) carry the following
+Events in the `graphlens_relationships` index carry the following
+fields whichever of the three sourcetypes they use -
+`graphlens:relationship` (CSV), `graphlens:relationship:collected`
+(`| collect` / HEC key=value or JSON, 1.25.1) or
+`graphlens:relationship:demo` (Load demo data); see `default/props.conf`
+and DATA_INGESTION.md section 1. They carry the following
 fields, consumed by `default/savedsearches.conf`'s `graphlens_edge_fields`
 macro:
 
