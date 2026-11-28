@@ -2,6 +2,40 @@
 
 All notable changes to GraphLens are documented in this file.
 
+## [1.25.2] - 2026-11-28
+
+### Fixed
+
+- **The app's build number now goes up with every release.**
+  `default/app.conf` `[install] build` had been `1` in every release.
+  Splunk Web uses it to cache-bust the app's static assets, so after an
+  upgrade browsers could keep running the previous release's JavaScript
+  until their cache expired or was cleared. It is now derived from the
+  version (major*10000 + minor*100 + patch): `12502` for this release.
+- **Browsers kept running the previous release's JavaScript after an
+  upgrade.** The page templates load their bundles from fixed
+  `/static/app/graphlens/...` paths, and Splunk Web serves those with
+  `Cache-Control: max-age=31536000` (a year), so raising the build number
+  alone would not have helped. `scripts/package_app.sh` now appends
+  `?v=<build>` to each asset URL in the packaged templates. Verified live:
+  after upgrading over 1.25.1 with a warm browser cache, an unstamped
+  build still showed 1.25.1; the stamped package showed 1.25.2.
+- **`package-lock.json` version** had been left at 1.16.0; it now matches.
+
+### Changed
+
+- `scripts/check_version.py` checks that every version string and the
+  build number agree, and `npm run package` runs it before packaging and
+  stops on a mismatch. DEVELOPMENT.md ("Bumping the version") lists the
+  build number and lockfile.
+- DEVELOPMENT.md item 1 records that a bare `${make_url(...)}` - removed
+  in 1.0.1 as the cause of an HTTP 500 - rendered fine on Splunk 10.6.1.1;
+  the Mako-free query string was chosen regardless.
+
+### Tests
+
+- `tests/unit/versionConsistency.test.js` checks the same in `npm test`.
+
 ## [1.25.1] - 2026-11-28
 
 ### Fixed
