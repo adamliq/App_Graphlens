@@ -13,6 +13,9 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
 
 VERSION="$(python3 -c "import json; print(json.load(open('app.manifest'))['info']['id']['version'])")"
+# Every version string and the [install] build number must agree before
+# anything is packaged (1.25.2: build had stayed at 1 for every release).
+python3 "$APP_DIR/scripts/check_version.py"
 DIST_DIR="$APP_DIR/dist"
 STAGE_DIR="$DIST_DIR/graphlens"
 ARCHIVE_NAME="graphlens-${VERSION}.tar.gz"
@@ -38,6 +41,28 @@ fi
 mkdir -p "$STAGE_DIR/appserver/static/build" "$STAGE_DIR/appserver/templates"
 cp -R "$APP_DIR/appserver/static/build/." "$STAGE_DIR/appserver/static/build/"
 cp -R "$APP_DIR/appserver/templates/." "$STAGE_DIR/appserver/templates/"
+
+# Cache-bust the page bundles (1.25.2). Splunk Web serves
+# /static/app/... with Cache-Control: max-age=31536000 (a year), so a
+# browser that has loaded one release's App.js would otherwise keep running
+# it after an upgrade. Each asset URL in the packaged templates gets
+# ?v=<[install] build>, which changes every release (check_version.py).
+# The templates stay plain paths with no Mako expressions - see
+# DEVELOPMENT.md item 1 for why.
+BUILD="$(python3 -c "import configparser; c = configparser.ConfigParser(interpolation=None, strict=False); c.read('default/app.conf'); print(c.get('install', 'build'))")"
+python3 - "$STAGE_DIR/appserver/templates" "$BUILD" <<'PY'
+import pathlib, re, sys
+templates, build = pathlib.Path(sys.argv[1]), sys.argv[2]
+asset = re.compile(r'((?:href|src)=")(/static/app/graphlens/[^"?]+)(")')
+for t in sorted(templates.glob("*.html")):
+    text = t.read_text()
+    stamped, n = asset.subn(rf"\g<1>\g<2>?v={build}\g<3>", text)
+    leftover = re.findall(r'/static/app/graphlens/[^"]*', stamped)
+    if n == 0 or any(not u.endswith(f"?v={build}") for u in leftover):
+        sys.exit(f"error: {t.name}: could not stamp every /static/app/graphlens asset URL with ?v={build}")
+    t.write_text(stamped)
+    print(f"  {t.name}: {n} asset URLs stamped ?v={build}")
+PY
 
 for doc in README.md LICENSE NOTICE THIRDPARTY.md CHANGELOG.md SUPPORT.md SECURITY.md \
            INSTALL.md CONFIGURATION.md USER_GUIDE.md ADMIN_GUIDE.md ARCHITECTURE.md \

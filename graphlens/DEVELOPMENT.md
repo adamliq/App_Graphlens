@@ -77,6 +77,18 @@ Before relying on this in a different Splunk version, re-verify:
    `MRSPARKLE_ROOT_PATH`, e.g. a path-based reverse proxy), a hardcoded
    absolute `/static/...` path would need that prefix too - verify against
    your specific deployment if you use such a setup.
+
+   **Cache-busting (1.25.2).** Splunk Web serves `/static/app/...` with
+   `Cache-Control: public, max-age=31536000`, so without a changing URL a
+   browser keeps the previous release's `App.js` after an upgrade.
+   `scripts/package_app.sh` therefore appends `?v=<[install] build>` to
+   every asset URL in the *packaged* copies of the templates (the source
+   templates stay plain paths) and fails if any is left unstamped. Note:
+   in 1.25.2 testing, a bare `${make_url(...)}` - the 1.0.0 template that
+   1.0.1 removed - rendered correctly on Splunk 10.6.1.1 and produced
+   `/en-US/static/@<hash>:<build>/...` URLs, contrary to the 1.0.1
+   diagnosis. The query string was kept anyway: it needs no Mako helper,
+   so it cannot reintroduce that HTTP 500 on any Splunk version.
 2. **`@splunk/react-ui` component API**. Import paths (e.g.
    `@splunk/react-ui/Button`) and prop names used throughout
    `src/main/webapp/pages/**` were verified against the installed
@@ -120,7 +132,17 @@ verification:
   `src/main/webapp/pages/HelpPage/App.jsx` (used in export metadata and
   each page's own display - not sourced from `package.json` at build time,
   so it does not update itself)
+- `default/app.conf` `[install] build` - derived from the version as
+  major*10000 + minor*100 + patch (1.25.2 is `12502`). Splunk Web puts the
+  build number in the URLs of the app's static assets, so if it doesn't go
+  up, browsers can keep running the previous release's cached JavaScript
+  after an upgrade. It stayed at `1` up to and including 1.25.1.
 - `CHANGELOG.md` (new version heading)
+
+`scripts/check_version.py` checks all of the above except the changelog,
+and `scripts/package_app.sh` (so `npm run package`) runs it first and
+stops on any mismatch; `tests/unit/versionConsistency.test.js` checks the
+same in `npm test`.
 
 ## Dependency updates
 
