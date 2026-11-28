@@ -17,8 +17,21 @@ There are two separate things to populate:
 ## 1. Shape your relationship data
 
 Each relationship needs to exist as one event in your configured index
-(default `graphlens_relationships`), sourcetype `graphlens:relationship`,
-with these fields:
+(default `graphlens_relationships`) with these fields. The sourcetype
+depends on how the events get there (section 2 says which for each
+option):
+
+| How events arrive | Sourcetype |
+|---|---|
+| A scheduled search ending in `\| collect` (option A), or HEC events as key=value text or JSON (option C) | `graphlens:relationship:collected` |
+| A CSV file or CSV-emitting input (option B) | `graphlens:relationship` |
+| The Configuration page's **Load demo data** | `graphlens:relationship:demo` (set automatically) |
+
+`graphlens:relationship` parses events as CSV at index time and turns off
+automatic key=value extraction, so `| collect` output written to it has
+**no searchable fields at all** (fixed in 1.25.1 - option A used to say
+`graphlens:relationship`). GraphLens itself searches by index only, so
+the sourcetypes can share one index. The fields:
 
 ```
 edge_id, source_id, source_type, source_label,
@@ -75,13 +88,35 @@ index=your_auth_logs action=success
        source_index="your_auth_logs",
        source_sourcetype="your:sourcetype",
        risk_score=0
-| collect index=graphlens_relationships sourcetype=graphlens:relationship
+| eval _time=last_seen,
+       first_seen=strftime(first_seen, "%Y-%m-%dT%H:%M:%S%z"),
+       last_seen=strftime(last_seen, "%Y-%m-%dT%H:%M:%S%z")
+| collect index=graphlens_relationships sourcetype="graphlens:relationship:collected"
 ```
+
+The last `eval` matters (1.25.1):
+
+- `_time=last_seen` timestamps each relationship by its most recent
+  activity. `| collect` indexes an event at its `_time` field when it has
+  one; after `stats` it doesn't, and `collect` then falls back to the
+  search's *earliest* time (confirmed live: a search over the last 60
+  days stamped every event 60 days back, outside the Relationship
+  Explorer's default "Last 24 hours"). With `_time` set, the toolbar
+  time range and **Filter by activity time** work on observed activity,
+  the same as for CSV ingestion.
+- `first_seen`/`last_seen` must be ISO-8601 text (DATA_MODEL.md);
+  `stats min(_time)` produces epoch seconds, which the details panel
+  shows as a bare number and the activity-time filter cannot read.
 
 Schedule it (hourly/daily, whatever matches how fresh you need the graph
 to be) via `savedsearches.conf` or the Search app's scheduler UI. This is
 where your own domain logic belongs - GraphLens never assumes how your
 relationships are derived.
+
+Run it over a time window that matches its schedule (e.g. an hourly
+search over `earliest=-1h@h latest=@h`) so each observation is collected
+once: GraphLens adds up `event_count` across every stored event for the
+same relationship, so overlapping windows would count it twice.
 
 **B. You have a one-off file** (CSV, like the bundled sample) already
 shaped to the schema:
@@ -96,7 +131,10 @@ upload workflow, or a HEC-based loader you already operate).
 
 **C. Live/streaming source** - POST events shaped to the schema to your
 HTTP Event Collector (HEC) token configured for the
-`graphlens_relationships` index / `graphlens:relationship` sourcetype.
+`graphlens_relationships` index. Use sourcetype
+`graphlens:relationship:collected` for events sent as key=value text or
+JSON (the usual case); `graphlens:relationship` only if each event is a
+CSV row.
 
 The index itself is not created automatically - create it first (see
 INSTALL.md section 3) with a name matching whatever you set in the
@@ -308,8 +346,12 @@ by the node/edge-details templates alongside indexed data. Requires
 - [ ] Index created, named to match the Configuration page's
       **Relationship index** setting
 - [ ] A search (scheduled, one-shot, or HEC) is producing events in that
-      index with sourcetype `graphlens:relationship` and all required
-      fields from DATA_MODEL.md
+      index with the right sourcetype for how they arrive
+      (`graphlens:relationship:collected` for `| collect`/HEC key=value or
+      JSON, `graphlens:relationship` for CSV - see section 1) and all
+      required fields from DATA_MODEL.md. Check with
+      `index=graphlens_relationships | head 5 | table source_id target_id relationship_type`
+      - empty columns mean the sourcetype doesn't match the format.
 - [ ] `graphlens_node_types` / `graphlens_relationship_types` KV Store
       collections reflect the types your data actually uses
 - [ ] (Optional) `evidence_reference` wired up for edges you want

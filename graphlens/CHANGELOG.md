@@ -2,6 +2,48 @@
 
 All notable changes to GraphLens are documented in this file.
 
+## [1.25.1] - 2026-11-28
+
+### Fixed
+
+- **Relationships ingested the documented way had no searchable fields.**
+  DATA_INGESTION.md option A - a scheduled search ending in `| collect`,
+  the normal way to bring in real data - wrote to sourcetype
+  `graphlens:relationship`. That sourcetype parses CSV at index time and
+  turns automatic key=value extraction off (`KV_MODE = none`), so
+  `collect`'s key="value" output came back with no `source_id`,
+  `target_id` or any other field: searches and expansions over it found
+  nothing. The same problem was already solved for Load demo data (its
+  own `KV_MODE = auto` sourcetype) but never carried over to option A.
+  - New sourcetype `graphlens:relationship:collected` (`KV_MODE = auto`)
+    for `| collect` and HEC key=value / JSON events; option A and option
+    C now use it. GraphLens searches by index only, so it needs no app
+    change and can share an index with the other two sourcetypes.
+  - DATA_INGESTION.md explains which sourcetype to use for which input
+    and adds a check for empty fields; DATA_MODEL.md and props.conf's
+    comments name all three sourcetypes.
+- **Option A's example now sets `_time` and ISO-8601 dates.** `| collect`
+  indexes an event at its own `_time`; after `stats` there is none, and
+  it falls back to the search's *earliest* time (confirmed live: a 60-day
+  search stamped events 60 days back, outside the default "Last 24
+  hours"). The example now does `eval _time=last_seen`, so the toolbar
+  range and Filter by activity time work on observed activity. It also
+  formats `first_seen`/`last_seen` as ISO-8601 - `stats min(_time)` gives
+  epoch seconds, which the details panel showed as a bare number and the
+  activity-time filter couldn't read. And it notes that the search window
+  should match the schedule, since GraphLens sums `event_count` across
+  stored events.
+
+### Tests
+
+- `tests/unit/ingestionConfig.test.js` checks that every `| collect`
+  in DATA_INGESTION.md writes to a `KV_MODE = auto` sourcetype, and that
+  option A sets `_time` and ISO-8601 dates before `collect`.
+- Verified live on Splunk 10.6.1.1 by running option A verbatim from
+  DATA_INGESTION.md over backdated events, then searching, expanding and
+  opening details in the Relationship Explorer. `collect`'s `_time`
+  behaviour was also checked on Splunk 9.2.12, with the same result.
+
 ## [1.25.0] - 2026-11-28
 
 Implements a controls/usability review, walked live with mouse and

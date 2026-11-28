@@ -48,7 +48,7 @@ import HiddenNodesPanel from './components/HiddenNodesPanel';
 import PathStatusChip from './components/PathStatusChip';
 import PageNav from '../../shared/components/PageNav';
 
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.25.1';
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
