@@ -12,6 +12,7 @@ import GraphTableView from '../../src/main/webapp/pages/RelationshipExplorer/com
 import HiddenNodesPanel from '../../src/main/webapp/pages/RelationshipExplorer/components/HiddenNodesPanel';
 import PathStatusChip from '../../src/main/webapp/pages/RelationshipExplorer/components/PathStatusChip';
 import { handleMenuArrowKeys } from '../../src/main/webapp/pages/RelationshipExplorer/components/menuKeyboard';
+import GraphToolbar from '../../src/main/webapp/pages/RelationshipExplorer/components/GraphToolbar';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,5 +154,65 @@ describe('right-click menu arrow keys', () => {
     expect(document.activeElement).toBe(items[2]);
     press('Home');
     expect(document.activeElement).toBe(items[0]);
+  });
+});
+
+describe('GraphToolbar - Hierarchy view (1.26.0)', () => {
+  const noop = () => {};
+  const toolbar = (props) => (
+    <GraphToolbar
+      isSearching={false}
+      searchResults={[]}
+      onSearch={noop}
+      onPickResult={noop}
+      earliest="-24h"
+      latest="now"
+      onTimeRangeChange={noop}
+      onViewModeChange={noop}
+      layoutName="cose"
+      onLayoutChange={noop}
+      onRecalculateLayout={noop}
+      onFit={noop}
+      onCenterSelected={noop}
+      onReset={noop}
+      onExportOpen={noop}
+      exportEnabled={false}
+      onImportClick={noop}
+      importEnabled={false}
+      onLoadFromJobOpen={noop}
+      loadFromJobEnabled={false}
+      {...props}
+    />
+  );
+  const viewButtons = () => [...container.querySelectorAll('[aria-label="Graph view"] button')];
+  const fitDisabled = () => {
+    const b = container.querySelector('button[aria-label="Fit to screen"]');
+    return b.disabled || b.getAttribute('aria-disabled') === 'true';
+  };
+
+  test('offers Graph, Hierarchy and Table, with the current one pressed', () => {
+    const onViewModeChange = jest.fn();
+    render(toolbar({ viewMode: 'hierarchy', onViewModeChange }));
+    expect(viewButtons().map((b) => b.textContent.trim())).toEqual(['Graph', 'Hierarchy', 'Table']);
+    expect(viewButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
+    act(() => { viewButtons()[1].click(); });
+    expect(onViewModeChange).toHaveBeenCalledWith('hierarchy');
+  });
+
+  test('the Hierarchy view shows Direction and Root instead of Layout, with canvas actions enabled', () => {
+    render(toolbar({ viewMode: 'hierarchy', hierarchyRootLabel: 'alice' }));
+    expect(container.querySelector('[aria-label="Hierarchy direction"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Hierarchy root"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Layout"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Hierarchy root"]').textContent).toContain('alice');
+    expect(fitDisabled()).toBe(false);
+  });
+
+  test('the Graph view keeps the Layout picker; Table disables canvas actions', () => {
+    render(toolbar({ viewMode: 'graph' }));
+    expect(container.querySelector('[aria-label="Layout"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Hierarchy root"]')).toBeNull();
+    render(toolbar({ viewMode: 'table' }));
+    expect(fitDisabled()).toBe(true);
   });
 });

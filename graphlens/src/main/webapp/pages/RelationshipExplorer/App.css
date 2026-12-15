@@ -494,6 +494,15 @@
 }
 
 /*
+ * 1.26.0: the Hierarchy view's Root picker shows a node label, which can
+ * be long - cap it (the component ellipsises its label) so it cannot push
+ * the toolbar onto a second row.
+ */
+#graphlens-relationship-explorer-root .graphlens-hierarchy-root-select {
+  max-width: 210px;
+}
+
+/*
  * 1.24.1: Windows high-contrast / forced-colours mode. The browser drops
  * author background colours, which emptied the type swatches and status
  * samples - but the graph canvas keeps its colours, so the legend stopped

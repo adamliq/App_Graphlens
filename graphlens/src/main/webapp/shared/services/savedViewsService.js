@@ -24,7 +24,7 @@
  */
 import { queryCollection, insertRecord, deleteRecord } from './kvStoreService';
 import { getCurrentUsername } from '../utilities/restClient';
-import { sanitizeForExportCell, GraphLensValidationError } from '../utilities/splSafety';
+import { sanitizeForExportCell, GraphLensValidationError, isValidId } from '../utilities/splSafety';
 
 const COLLECTION = 'graphlens_saved_views';
 
@@ -81,7 +81,7 @@ export function findSingleRootNodeId(state) {
 }
 
 /** Builds the plain KV Store record body for the current graph state - pure, no network call. */
-export function encodeSavedView({ state, viewName, description }) {
+export function encodeSavedView({ state, viewName, description, hierarchy = null }) {
   if (typeof viewName !== 'string' || viewName.trim().length === 0) {
     throw new GraphLensValidationError('Give this view a name.', 'view_name');
   }
@@ -106,10 +106,29 @@ export function encodeSavedView({ state, viewName, description }) {
     }),
     relationship_filters: JSON.stringify({ hiddenRelationshipTypes: state.hiddenRelationshipTypes || [] }),
     layout: state.currentLayout || '',
+    // 1.26.0: set only for a view saved from the Hierarchy view.
+    hierarchy: encodeHierarchy(hierarchy),
     graph_limits: JSON.stringify(state.graphLimits || {}),
     created_time: now,
     modified_time: now,
   };
+}
+
+const HIERARCHY_DIRECTION_VALUES = ['TB', 'LR'];
+
+/** Hierarchy view settings ({direction, rootId}) as stored text, or '' for none. */
+function encodeHierarchy(hierarchy) {
+  if (!hierarchy || !HIERARCHY_DIRECTION_VALUES.includes(hierarchy.direction)) return '';
+  return JSON.stringify({ direction: hierarchy.direction, rootId: typeof hierarchy.rootId === 'string' && hierarchy.rootId ? hierarchy.rootId : null });
+}
+
+/** Read back defensively: anything unexpected means "not a Hierarchy view", and a root id must look like a node id. */
+export function decodeHierarchy(text) {
+  if (typeof text !== 'string' || !text) return null;
+  const parsed = safeJsonObject(text);
+  if (!HIERARCHY_DIRECTION_VALUES.includes(parsed.direction)) return null;
+  const rootId = typeof parsed.rootId === 'string' && isValidId(parsed.rootId) ? parsed.rootId : null;
+  return { direction: parsed.direction, rootId };
 }
 
 /** The inverse of encodeSavedView, applied defensively - nothing read back from storage is trusted any more than a live search result would be (see splSafety.js). A field that fails to parse simply comes back empty rather than failing the whole view. */
@@ -127,6 +146,7 @@ export function decodeSavedView(record) {
     nodeFilters: safeJsonObject(record.node_filters),
     relationshipFilters: safeJsonObject(record.relationship_filters),
     layout: typeof record.layout === 'string' && record.layout ? record.layout : undefined,
+    hierarchy: decodeHierarchy(record.hierarchy),
     createdTime: record.created_time,
     modifiedTime: record.modified_time,
   };
@@ -140,8 +160,8 @@ export async function listSavedViews({ fetchImpl } = {}) {
 }
 
 /** Saves the current graph as a new named view (always a new record - saving again under the same name creates a second entry rather than overwriting the first). */
-export async function saveView({ state, viewName, description }, { fetchImpl } = {}) {
-  const record = encodeSavedView({ state, viewName, description });
+export async function saveView({ state, viewName, description, hierarchy = null }, { fetchImpl } = {}) {
+  const record = encodeSavedView({ state, viewName, description, hierarchy });
   const viewId = randomViewId();
   record.view_id = viewId;
   record._key = viewId;

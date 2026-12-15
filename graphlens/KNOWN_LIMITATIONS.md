@@ -192,6 +192,22 @@ instance's configured home) to switch away from GraphLens entirely.
   relationship types, since the existing relationship-type filter
   (hide/show by type) already covers the one bulk action that would make
   sense for an edge.
+- **Hierarchy view (1.26.0) limitations.**
+  - Edges are drawn straight (or curved for parallel edges), not routed
+    around nodes, so an edge that skips levels can pass behind a node on
+    an intermediate level. The layout reserves a slot for the edge on
+    each level it crosses, but the straight line between its two ends
+    does not always pass through those slots.
+  - With a root, levels are hop counts and ignore direction, so some
+    arrows point back up towards the root; relationships between two
+    nodes on the same level are drawn sideways. Automatic levels follow
+    direction instead, but in a graph with loops one relationship per
+    loop has to point upwards.
+  - Disconnected parts are placed in one row, so a graph with many small
+    disconnected parts gets wide; Fit to screen still frames it.
+  - The layout is recomputed from scratch whenever it runs (expanding,
+    switching direction or root, Recalculate layout), so nodes you
+    dragged by hand go back to their level.
 - **The toolbar's Table view is read-only and replaces the canvas rather
   than sitting alongside it.** Switching to it unmounts the Cytoscape
   canvas entirely (rather than only hiding it), so your current pan/zoom

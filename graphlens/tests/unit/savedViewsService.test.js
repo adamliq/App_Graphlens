@@ -123,3 +123,30 @@ describe('encodeSavedView / decodeSavedView', () => {
     expect(decoded.relationshipFilters).toEqual({});
   });
 });
+
+describe('Hierarchy view settings in saved views (1.26.0)', () => {
+  test('round-trips direction and root', () => {
+    const record = encodeSavedView({ state: baseState(), viewName: 'h', hierarchy: { direction: 'LR', rootId: 'user:alice' } });
+    expect(decodeSavedView(record).hierarchy).toEqual({ direction: 'LR', rootId: 'user:alice' });
+  });
+
+  test('a view saved outside the Hierarchy view has none', () => {
+    const record = encodeSavedView({ state: baseState(), viewName: 'g' });
+    expect(record.hierarchy).toBe('');
+    expect(decodeSavedView(record).hierarchy).toBeNull();
+  });
+
+  test('a hierarchy with no root keeps the direction', () => {
+    const record = encodeSavedView({ state: baseState(), viewName: 'h', hierarchy: { direction: 'TB', rootId: null } });
+    expect(decodeSavedView(record).hierarchy).toEqual({ direction: 'TB', rootId: null });
+  });
+
+  test('stored values are not trusted: bad direction, bad root id, corrupt JSON', () => {
+    const decode = (hierarchy) => decodeSavedView({ ...encodeSavedView({ state: baseState(), viewName: 'x' }), hierarchy }).hierarchy;
+    expect(decode('{"direction":"BT","rootId":"user:alice"}')).toBeNull();
+    expect(decode('{"direction":"TB","rootId":"user alice; | delete"}')).toEqual({ direction: 'TB', rootId: null });
+    expect(decode('{"direction":"TB","rootId":42}')).toEqual({ direction: 'TB', rootId: null });
+    expect(decode('{not json')).toBeNull();
+    expect(decode(undefined)).toBeNull();
+  });
+});
