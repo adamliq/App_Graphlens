@@ -2,6 +2,52 @@
 
 All notable changes to GraphLens are documented in this file.
 
+## [1.26.0] - 2026-12-15
+
+### Added
+
+- **Hierarchy view.** A third toolbar view beside Graph and Table: the
+  same canvas - selection, menus, details, expansion all unchanged -
+  arranged in levels, top to bottom or left to right.
+  - **Root: Automatic** - levels follow relationship direction (source
+    above target), e.g. alert -> user -> host -> process reading
+    downwards. Loops are broken where they close.
+  - **A root node** - levels are hops from that node, direction
+    ignored: everything one step from it, then two steps, and so on.
+    Set it from the Root picker (**Selected: ...**) or a node's
+    right-click menu (**Hierarchy from here**, in either canvas view).
+    The root clears itself if the node leaves the graph.
+  - A layered (Sugiyama-style) layout written for GraphLens
+    (`shared/services/hierarchyLayout.js`, no new dependency): levels,
+    waypoints for long edges, barycentre ordering to cut crossings, and
+    gap-preserving placement that centres parents over children. Nodes
+    and their labels never overlap; disconnected parts sit side by side.
+  - Saved views remember it: a view saved from the Hierarchy view
+    reopens there with the same direction and root (new `hierarchy`
+    field in `graphlens_saved_views`, decoded defensively).
+
+### Changed
+
+- **Import..., Export... and Load from job... moved into one Data menu**
+  on the toolbar, so the toolbar - now with three view buttons - still
+  fits one row at 1440px (measured: 48px tall in Graph and Hierarchy
+  views). Choosing an item returns focus to the Data button when its
+  dialog closes, as the separate buttons did.
+- The node right-click menu lost a duplicated divider.
+
+### Tests
+
+- `tests/unit/hierarchyLayout.test.js` (17): levels by direction and by
+  hops, cycle breaking, no overlaps in either direction, parent centred
+  over children, a tree drawn without crossings, disconnected parts,
+  determinism, 400 nodes under 3s, and the placement solver.
+- Saved-view round trip and untrusted-value handling for `hierarchy`;
+  toolbar tests for the three views and the Hierarchy controls.
+- Verified live on Splunk 10.6.1.1: a 14-node graph from the sample data
+  in Graph, Hierarchy (automatic, rooted at J Smith, top-to-bottom and
+  left-to-right) and Table views, with no overlapping nodes and no page
+  errors.
+
 ## [1.25.2] - 2026-11-28
 
 ### Fixed

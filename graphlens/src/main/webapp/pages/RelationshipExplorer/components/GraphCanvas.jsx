@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import cytoscape from 'cytoscape';
 import NodeContextMenu from './NodeContextMenu';
 import EdgeContextMenu from './EdgeContextMenu';
+import { computeHierarchyLayout } from '../../../shared/services/hierarchyLayout';
 
 const DEFAULT_NODE_COLOR = '#5A2BE2';
 // 1.24.0: was #9B9B9B (2.66:1 against the canvas); #767676 is 4.33:1.
@@ -186,6 +187,7 @@ export default function GraphCanvas({
   edges,
   layoutName,
   layoutToken,
+  hierarchy,
   pinnedNodeIds,
   expandedNodeIds,
   highlightedPath,
@@ -203,6 +205,7 @@ export default function GraphCanvas({
   onSetPathStart,
   onSetPathEnd,
   onMultiSelectNodes,
+  onShowHierarchy,
   onCyReady,
 }) {
   const containerRef = useRef(null);
@@ -391,15 +394,25 @@ export default function GraphCanvas({
 
   // Layout only re-runs when layoutToken changes (explicit "recalculate
   // layout" action, a fresh search, or an expansion), never on selection.
+  // 1.26.0: also when switching between the Graph and Hierarchy views, or
+  // changing the hierarchy's direction or root.
+  const hierarchyDirection = hierarchy ? hierarchy.direction : null;
+  const hierarchyRootId = hierarchy ? hierarchy.rootId : null;
   useEffect(() => {
     const cy = cyRef.current;
-    if (!cy || cy.nodes().length === 0) return;
-    const options = LAYOUT_OPTIONS[layoutName] || LAYOUT_OPTIONS.cose;
+    if (!cy) return;
+    if (cy.nodes().length === 0) return;
+    let options;
+    if (hierarchyDirection) {
+      options = { name: 'preset', animate: false, fit: true, positions: hierarchyPositions(cy, hierarchyDirection, hierarchyRootId) };
+    } else {
+      options = LAYOUT_OPTIONS[layoutName] || LAYOUT_OPTIONS.cose;
+    }
     const layout = cy.layout(options);
     layout.one('layoutstop', () => capFitZoom(cy));
     layout.run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layoutToken, layoutName]);
+  }, [layoutToken, layoutName, hierarchyDirection, hierarchyRootId]);
 
   const contextMenuNodeId = contextMenu.kind === 'node' ? contextMenu.id : null;
   const contextMenuEdgeId = contextMenu.kind === 'edge' ? contextMenu.id : null;
@@ -446,6 +459,7 @@ export default function GraphCanvas({
         onSetPathStart={onSetPathStart}
         onSetPathEnd={onSetPathEnd}
         onCenter={(nodeId) => centerOnNode(cyRef.current, nodeId)}
+        onShowHierarchy={onShowHierarchy}
       />
       <EdgeContextMenu
         open={contextMenu.open && contextMenu.kind === 'edge'}
@@ -463,6 +477,7 @@ GraphCanvas.propTypes = {
   edges: PropTypes.array.isRequired,
   layoutName: PropTypes.string.isRequired,
   layoutToken: PropTypes.number.isRequired,
+  hierarchy: PropTypes.shape({ direction: PropTypes.oneOf(['TB', 'LR']).isRequired, rootId: PropTypes.string }),
   pinnedNodeIds: PropTypes.array.isRequired,
   expandedNodeIds: PropTypes.array.isRequired,
   highlightedPath: PropTypes.shape({ nodeIds: PropTypes.array, edgeIds: PropTypes.array }),
@@ -480,6 +495,7 @@ GraphCanvas.propTypes = {
   onSetPathStart: PropTypes.func.isRequired,
   onSetPathEnd: PropTypes.func.isRequired,
   onMultiSelectNodes: PropTypes.func.isRequired,
+  onShowHierarchy: PropTypes.func,
   onCyReady: PropTypes.func,
 };
 
@@ -487,8 +503,23 @@ GraphCanvas.defaultProps = {
   highlightedPath: null,
   selectedNodeId: null,
   selectedEdgeId: null,
+  hierarchy: null,
+  onShowHierarchy: undefined,
   onCyReady: undefined,
 };
+
+/**
+ * Hierarchy view positions (1.26.0): measures every node with its label
+ * and hands the graph to the pure layered layout in hierarchyLayout.js.
+ */
+function hierarchyPositions(cy, direction, rootId) {
+  const nodes = cy.nodes().map((n) => {
+    const bb = n.boundingBox({ includeLabels: true, includeOverlays: false });
+    return { id: n.id(), width: bb.w, height: bb.h };
+  });
+  const edges = cy.edges().map((e) => ({ id: e.id(), source: e.data('source'), target: e.data('target'), directed: e.data('directed') !== false }));
+  return computeHierarchyLayout({ nodes, edges, rootId, direction }).positions;
+}
 
 export function fitGraph(cy) {
   if (!cy) return;

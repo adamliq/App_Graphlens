@@ -1,7 +1,7 @@
 import React from 'react';
 import PageNav from '../../shared/components/PageNav';
 
-const APP_VERSION = '1.25.2';
+const APP_VERSION = '1.26.0';
 
 /**
  * Static, no-dependency reference page - unlike the other three pages,
@@ -57,10 +57,18 @@ export default function App() {
           <li><strong>Pin / unpin</strong>: keeps a node visible even if the expansion that introduced it is later collapsed.</li>
           <li><strong>Zoom / pan</strong>: mouse wheel / drag.</li>
           <li>
-            <strong>Graph / Table</strong>: toolbar buttons. Table shows the
+            <strong>Graph / Hierarchy / Table</strong>: toolbar buttons. Table shows the
             same, already-filtered nodes and relationships as two plain
             tables instead of the canvas. Select a row (click, or Enter on
             its first cell) to select that node or relationship (1.25.0).
+          </li>
+          <li>
+            <strong>Hierarchy</strong> (1.26.0): the same canvas arranged in
+            levels, top to bottom or left to right (the arrow buttons). With
+            <strong> Root: Automatic</strong> a relationship&apos;s source sits
+            above its target; with a root node, levels are hops from that
+            node. Pick <strong>Selected: ...</strong> in the Root picker, or
+            right-click a node and choose <strong>Hierarchy from here</strong>.
           </li>
           <li><strong>Fit to screen</strong> / <strong>Centre on selection</strong>: toolbar icon buttons - hover for their names.</li>
           <li><strong>Search</strong>: arrow keys choose a match, Enter opens it; focus then moves to its Expand button.</li>
@@ -191,7 +199,7 @@ export default function App() {
       <section className="graphlens-section">
         <h2>Export and import</h2>
         <p>
-          Toolbar <strong>Export</strong> button: JSON (full graph data plus
+          Toolbar <strong>Data &gt; Export</strong>: JSON (full graph data plus
           metadata), CSV (nodes or edges), or PNG (canvas snapshot). Exports
           only ever include what is currently visible to you. Toolbar
           <strong> Import</strong> button accepts either of two file
@@ -361,7 +369,7 @@ export default function App() {
           rows.
         </p>
         <p style={{ fontSize: 12, color: '#5c6773' }}>
-          The toolbar&apos;s <strong>Load from job</strong> button is a
+          The toolbar&apos;s <strong>Data &gt; Load from job</strong> menu item is a
           fifth, one-time way to get rows matching this same schema onto
           the canvas: paste the job ID (sid) of a search you already ran
           anywhere in Splunk - Splunk Web&apos;s own Search app, for
@@ -374,7 +382,7 @@ export default function App() {
           the search completes.
         </p>
         <p style={{ fontSize: 12, color: '#5c6773' }}>
-          The toolbar&apos;s <strong>Import</strong> button is a sixth,
+          The toolbar&apos;s <strong>Data &gt; Import</strong> menu item is a sixth,
           one-time way to get rows matching this same schema onto the
           canvas, from a CSV file instead of a live Splunk job - see
           &quot;Export and import&quot; above.

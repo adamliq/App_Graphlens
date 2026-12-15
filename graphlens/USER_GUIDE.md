@@ -37,16 +37,35 @@ document remains the fuller, authoritative version.
 - **Pin / unpin a node**: keeps a node visible even if the expansion that
   introduced it is later collapsed. Pinned nodes have a double border.
 - **Zoom / pan**: mouse wheel / drag, standard Cytoscape.js interaction.
-- **Graph / Table**: toolbar buttons. Graph is the usual interactive
-  canvas; Table shows the identical, already-filtered set of nodes and
+- **Graph / Hierarchy / Table**: toolbar buttons. Graph is the usual
+  interactive canvas; Hierarchy (1.26.0, below) is the same canvas
+  arranged in levels; Table shows the identical, already-filtered set of nodes and
   relationships as two plain tables instead - useful for scanning or
   copying values you can't easily read off the canvas. Click a row, or
   Tab to the link in its first cell and press Enter, to select that node
   or relationship (1.25.0); the details panel then offers the same
   actions as for a selection on the graph. This is also the keyboard
   route to relationships. The other toolbar buttons below (layout, Fit
-  to screen, Centre on selection) only apply to the Graph view and are
+  to screen, Centre on selection) only apply to the canvas and are
   disabled while Table is shown.
+- **Hierarchy view** (1.26.0): the same graph, with the same selection,
+  menus and actions, arranged in levels - top to bottom, or left to
+  right with the arrow buttons that replace the Layout picker in this
+  view. The **Root** picker decides what the levels mean:
+  - **Automatic** - levels follow relationship direction: a
+    relationship's source sits above (or left of) its target, so
+    chains like alert -> user -> host -> process read downwards. Loops
+    are broken where they close, and undirected relationships count as
+    source -> target.
+  - **A root node** - levels are hops from that node, whatever the
+    direction: its direct neighbours on level 1, their neighbours on
+    level 2, and so on. Choose **Selected: ...** in the Root picker, or
+    right-click a node (in either canvas view) and choose **Hierarchy
+    from here**. The root stays until you change it or it leaves the
+    graph (hidden, filtered out, collapsed away or Reset graph), which
+    returns levels to Automatic.
+  Parts of the graph not connected to each other are drawn side by side.
+  Expanding a node re-arranges the levels to include its neighbours.
 - **Fit to screen**: toolbar icon button (four outward arrows; hover for
   its name) - frames the whole visible graph. A very small graph is not
   zoomed in beyond 1.75x, so one or two nodes are not blown up to fill
@@ -58,8 +77,9 @@ document remains the fuller, authoritative version.
   icon button beside it) re-runs the current layout without changing
   which layout is selected.
 - **Toolbar groups** (1.23.0): find (search, time range) | view (Graph/
-  Table, layout and the three view icon buttons) | data (Import, Export,
-  Load from job), with **Reset graph** on the far right.
+  Hierarchy/Table, layout and the three view icon buttons) | **Data**
+  menu (Import..., Export..., Load from job... - one menu button since
+  1.26.0), with **Reset graph** on the far right.
 - **Left sidebar sections** (1.23.0) collapse and expand by clicking
   their heading. Node types, Relationship types, Risk & frequency,
   Filter by activity time and Legend start open; Colours, Path finder,
@@ -247,11 +267,13 @@ than a frozen picture from when you saved it - if you want an exact,
 unchanging copy instead, use Export. A saved view only works for a graph
 that started from a single search result; one built via Import or the
 query panel's "Load onto canvas" cannot be saved this way (see
-KNOWN_LIMITATIONS.md). Saved views are visible only to you.
+KNOWN_LIMITATIONS.md). Saved views are visible only to you. A view
+saved while the Hierarchy view is showing reopens in it, with the same
+direction and root (1.26.0); any other view reopens in the Graph view.
 
 ## Export
 
-Toolbar **Export** button. Choose:
+Toolbar **Data** menu > **Export...** (a button of its own before 1.26.0). Choose:
 
 - **JSON (graph)** - full node/edge data plus export metadata (time,
   filters, counts).
@@ -264,7 +286,7 @@ carrying spreadsheet-formula-injection payloads.
 
 ## Import
 
-Toolbar **Import** button accepts either of two file shapes, detected
+Toolbar **Data** menu > **Import...** accepts either of two file shapes, detected
 automatically (by file extension, falling back to content if neither
 matches), replacing whatever graph is currently shown. If the canvas
 already has anything on it, clicking Import first asks you to confirm
@@ -325,7 +347,7 @@ run straight away. Text is kept exactly as you type it - "AT&T" stays
 
 ## Load from job
 
-Toolbar **Load from job** button: paste the job ID (sid) of a search you
+Toolbar **Data** menu > **Load from job...**: paste the job ID (sid) of a search you
 (or someone who shared it with you) already ran - in Splunk Web's own
 Search app, for example - and GraphLens loads that job's results onto
 the canvas, replacing whatever graph is currently shown. This does not

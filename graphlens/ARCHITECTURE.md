@@ -199,6 +199,50 @@ offered is already available to any viewer-tier user from the details
 panel with no capability check of its own, so the menu adds none
 either.
 
+## The Hierarchy view (1.26.0)
+
+A third toolbar view beside Graph and Table. It is the same `GraphCanvas`
+(same Cytoscape instance, selection, menus and actions); only the layout
+step differs. With `hierarchy={{ direction, rootId }}` set, the layout
+effect measures each node *including its label*
+(`boundingBox({ includeLabels: true })`) and passes nodes and edges to
+`shared/services/hierarchyLayout.js`'s `computeHierarchyLayout`, then
+applies the returned coordinates as a Cytoscape `preset` layout. Graph and
+Hierarchy share one mounted canvas, so moving between them keeps
+`cyRef`; only Table unmounts it.
+
+`computeHierarchyLayout` is a pure function (unit-tested in
+`tests/unit/hierarchyLayout.test.js`) implementing a small, deterministic
+Sugiyama-style layered layout - written here rather than adding `dagre`,
+whose Cytoscape adapter still depends on the unmaintained 0.8 line, and
+because the "hops from a root" levels are specific to this app:
+
+1. **Levels.** With a root: breadth-first hop count from it, direction
+   ignored. Without: relationship direction, with cycles broken by
+   reversing the edges a depth-first search finds closing a loop
+   (sources first), longest-path levels, then each source pulled down to
+   just above its nearest child.
+2. **Dummy waypoints** on every level an edge skips, so long edges take
+   part in ordering.
+3. **Ordering** by barycentre sweeps (down, then up, eight passes),
+   keeping the ordering with the fewest crossings.
+4. **Coordinates**: each node pulled towards the mean of its neighbours
+   on the adjacent levels, keeping order and a minimum gap - solved
+   exactly per level as an isotonic regression (pool-adjacent-violators,
+   `placeInOrder`).
+
+Disconnected parts are laid out separately and placed side by side, the
+root's part (or else the largest) first. Edges are drawn as usual
+(straight/bezier with their labels); waypoints are layout-only.
+
+The root lives in `App.jsx` state and applies only while that node is in
+`renderable.nodes` (`hierarchyRootIdInGraph`), so hiding, filtering,
+collapsing or resetting it falls back to Automatic levels instead of
+pointing at a node that is not drawn. Saved views record the view in a
+`hierarchy` field (`{ direction, rootId }` JSON, empty otherwise), decoded
+defensively: an unknown direction means "not a Hierarchy view", and a
+root id that fails `isValidId` is dropped.
+
 ## How expansion and collapse operate
 
 Graph state is a plain, framework-agnostic reducer
@@ -598,7 +642,9 @@ shape (the first three and the last run no search of their own at all;
   Both read the identical `renderable.nodes`/`renderable.edges` - the
   same already-filtered data the canvas itself renders - so the two
   views can never disagree about what counts as "in" the graph right
-  now. Switching away from Graph unmounts `GraphCanvas` (destroying its
+  now. (1.26.0 adds a third view, Hierarchy - the same `GraphCanvas`
+  with a layered layout; see "The Hierarchy view" above.) Switching to
+  Table unmounts `GraphCanvas` (destroying its
   Cytoscape instance) rather than merely hiding it, both to avoid
   running a layout against a zero-size hidden container and to keep the
   two views' DOM entirely separate; `App.jsx` clears its own `cyRef` at
@@ -615,7 +661,11 @@ shape (the first three and the last run no search of their own at all;
   to screen (`ArrowsFourCorners`), Centre selected (`NodesCentered`),
   Reset graph (`TrashCanCross`), Import (`ArrowCircleInRight`),
   Export (`ArrowCircleOutRight`) and, since 1.17.0, Load from job
-  (`MagnifierClock`) - purely cosmetic, no behaviour change.
+  (`MagnifierClock`) - purely cosmetic, no behaviour change. Since
+  1.26.0 those last three are items in one **Data** menu (`Dropdown` +
+  `Menu`, toggle icon `Cylinder`), to keep the toolbar on one row at
+  1440px with the Hierarchy tab added; choosing one moves focus to the
+  Data button first so the dialog it opens returns focus there.
 - **Multi-select and bulk actions.** `GraphCanvas.jsx` leaves
   `boxSelectionEnabled` off by default (so ordinary click-and-drag still
   pans, as every earlier version of the app has) and toggles it on only

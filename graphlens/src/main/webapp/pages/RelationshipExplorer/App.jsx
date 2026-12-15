@@ -48,7 +48,7 @@ import HiddenNodesPanel from './components/HiddenNodesPanel';
 import PathStatusChip from './components/PathStatusChip';
 import PageNav from '../../shared/components/PageNav';
 
-const APP_VERSION = '1.25.2';
+const APP_VERSION = '1.26.0';
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -113,6 +113,10 @@ export default function App() {
   const [searchResults, setSearchResults] = useState([]);
   const [layoutToken, setLayoutToken] = useState(0);
   const [canvasViewMode, setCanvasViewMode] = useState('graph');
+  // 1.26.0: the Hierarchy view's settings. The root only applies while
+  // that node is on the canvas (see hierarchyRootIdInGraph below).
+  const [hierarchyDirection, setHierarchyDirection] = useState('TB');
+  const [hierarchyRootId, setHierarchyRootId] = useState(null);
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
   const [loadFromJobDialogOpen, setLoadFromJobDialogOpen] = useState(false);
   const [loadFromJobState, setLoadFromJobState] = useState({ isLoading: false, error: null });
@@ -166,6 +170,10 @@ export default function App() {
       }
       : undefined,
   );
+  // The Hierarchy root only while that node is actually drawn (not hidden,
+  // filtered out, collapsed away or reset) - otherwise levels fall back to
+  // relationship direction rather than pointing at a missing node.
+  const hierarchyRootIdInGraph = hierarchyRootId && renderable.nodes.some((n) => n.id === hierarchyRootId) ? hierarchyRootId : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -411,12 +419,20 @@ export default function App() {
 
   const handleCanvasViewModeChange = useCallback((mode) => {
     setCanvasViewMode(mode);
-    // Switching away from Graph unmounts GraphCanvas (see render below),
-    // which destroys its Cytoscape instance - clear the ref so every
+    // Switching to Table unmounts GraphCanvas (see render below), which
+    // destroys its Cytoscape instance - clear the ref so every
     // cyRef.current-dependent action (legend click-to-select, Fit to
     // screen, PNG export, ...) sees "no canvas" rather than a stale handle
-    // to an instance that no longer exists.
-    if (mode !== 'graph') cyRef.current = null;
+    // to an instance that no longer exists. Graph and Hierarchy share one
+    // canvas (1.26.0), so moving between those two keeps it.
+    if (mode === 'table') cyRef.current = null;
+  }, []);
+
+  // 1.26.0: "Hierarchy from here" (node menu) - the Hierarchy view with
+  // that node as its root.
+  const handleShowHierarchy = useCallback((nodeId) => {
+    setHierarchyRootId(nodeId);
+    setCanvasViewMode('hierarchy');
   }, []);
 
   const handleSelectNodeType = useCallback((nodeType) => {
@@ -590,6 +606,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     actions.reset();
+    setHierarchyRootId(null);
     setSearchResults([]);
     setPath(null);
     setPathEndpoints({ startNodeId: null, endNodeId: null });
@@ -876,7 +893,12 @@ export default function App() {
   const handleSaveView = useCallback(async (name, description) => {
     setSavedViewsError(null);
     try {
-      await saveView({ state, viewName: name, description });
+      await saveView({
+        state,
+        viewName: name,
+        description,
+        hierarchy: canvasViewMode === 'hierarchy' ? { direction: hierarchyDirection, rootId: hierarchyRootIdInGraph } : null,
+      });
       recordAuditEvent(AUDIT_ACTIONS.SAVE_VIEW, { detail: name });
       await refreshSavedViews();
     } catch (err) {
@@ -884,7 +906,7 @@ export default function App() {
       setSavedViewsError({ message });
       recordAuditEvent(AUDIT_ACTIONS.SAVE_VIEW, { outcome: 'failure', detail: String((err && err.code) || (err && err.name) || 'error') });
     }
-  }, [state, refreshSavedViews]);
+  }, [state, refreshSavedViews, canvasViewMode, hierarchyDirection, hierarchyRootIdInGraph]);
 
   const handleDeleteSavedView = useCallback(async (viewId) => {
     try {
@@ -968,6 +990,15 @@ export default function App() {
       setEvidence({ isLoading: false, error: null, rows: [], fieldOrder: [], targetLabel: null });
       setMultiSelectedNodeIds([]);
       discardEditState();
+      // 1.26.0: a view saved from the Hierarchy view reopens there; any
+      // other view reopens in the Graph view.
+      if (view.hierarchy) {
+        setHierarchyDirection(view.hierarchy.direction);
+        setHierarchyRootId(view.hierarchy.rootId && nextState.visibleNodes[view.hierarchy.rootId] ? view.hierarchy.rootId : null);
+        setCanvasViewMode('hierarchy');
+      } else if (canvasViewMode === 'hierarchy') {
+        setCanvasViewMode('graph');
+      }
       setLayoutToken((t) => t + 1);
       recordAuditEvent(AUDIT_ACTIONS.LOAD_VIEW, { detail: view.viewName });
     } catch (err) {
@@ -975,7 +1006,7 @@ export default function App() {
       setSavedViewsError({ message });
       recordAuditEvent(AUDIT_ACTIONS.LOAD_VIEW, { outcome: 'failure', detail: String((err && err.code) || (err && err.name) || 'error') });
     }
-  }, [settings, state, actions, nodeTypeConfig, relationshipTypeConfig, discardEditState]);
+  }, [settings, state, actions, nodeTypeConfig, relationshipTypeConfig, discardEditState, canvasViewMode]);
 
   // Asks before the saved view's searches even start, not after they
   // finish - a user who cancels should not have dispatched anything.
@@ -1061,6 +1092,12 @@ export default function App() {
         onViewModeChange={handleCanvasViewModeChange}
         layoutName={state.currentLayout}
         onLayoutChange={(name) => actions.setLayout(name)}
+        hierarchyDirection={hierarchyDirection}
+        onHierarchyDirectionChange={setHierarchyDirection}
+        hierarchyRootLabel={hierarchyRootIdInGraph ? ((state.visibleNodes[hierarchyRootIdInGraph] || {}).label || hierarchyRootIdInGraph) : null}
+        selectedNodeLabel={state.selectedNodeId ? ((state.visibleNodes[state.selectedNodeId] || {}).label || state.selectedNodeId) : null}
+        canUseSelectionAsRoot={Boolean(state.selectedNodeId) && state.selectedNodeId !== hierarchyRootIdInGraph}
+        onHierarchyRootChange={(value) => setHierarchyRootId(value === 'selection' ? state.selectedNodeId : null)}
         onRecalculateLayout={() => setLayoutToken((t) => t + 1)}
         onFit={() => fitGraph(cyRef.current)}
         onCenterSelected={() => centerOnNode(cyRef.current, state.selectedNodeId)}
@@ -1188,12 +1225,14 @@ export default function App() {
 
       <section id="graphlens-graph-region" className="graphlens-canvas-wrapper" aria-label="Graph">
         {!hasGraph && <EmptyState />}
-        {canvasViewMode === 'graph' ? (
+        {canvasViewMode !== 'table' ? (
           <GraphCanvas
             nodes={renderable.nodes.map((n) => ({ data: { ...n, color: nodeColorByType[n.type] || n.color, shape: nodeShapeByType[n.type] || n.shape } }))}
             edges={renderable.edges.map((e) => ({ data: { ...e, color: relationshipColorByType[e.relationship] || e.color } }))}
             layoutName={state.currentLayout}
             layoutToken={layoutToken}
+            hierarchy={canvasViewMode === 'hierarchy' ? { direction: hierarchyDirection, rootId: hierarchyRootIdInGraph } : null}
+            onShowHierarchy={handleShowHierarchy}
             pinnedNodeIds={state.pinnedNodeIds}
             expandedNodeIds={state.expandedNodeIds}
             highlightedPath={path}

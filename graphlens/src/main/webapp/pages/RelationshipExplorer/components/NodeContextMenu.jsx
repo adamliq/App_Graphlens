@@ -10,6 +10,7 @@ import EyeSlashed from '@splunk/react-icons/EyeSlashed';
 import NodesCentered from '@splunk/react-icons/NodesCentered';
 import List from '@splunk/react-icons/List';
 import NodeStartToEnd from '@splunk/react-icons/NodeStartToEnd';
+import NodeTree from '@splunk/react-icons/NodeTree';
 import { focusFirstMenuItem, handleMenuArrowKeys } from './menuKeyboard';
 
 /**
@@ -39,6 +40,7 @@ export default function NodeContextMenu({
   onSetPathStart,
   onSetPathEnd,
   onCenter,
+  onShowHierarchy,
 }) {
   useEffect(() => {
     if (open) focusFirstMenuItem('.graphlens-context-menu');
@@ -83,7 +85,6 @@ export default function NodeContextMenu({
         )}
         <Menu.Item startAdornment={<EyeSlashed />} onClick={act(onHide)}>Hide</Menu.Item>
         <Menu.Divider />
-        <Menu.Divider />
         <Menu.Item startAdornment={<List />} onClick={act((id) => onViewEvidence(id, 'node'))}>View supporting events</Menu.Item>
         <Menu.Divider />
         {/*
@@ -96,6 +97,10 @@ export default function NodeContextMenu({
         <Menu.Item startAdornment={<NodeStartToEnd />} onClick={act(onSetPathEnd)}>Path to here</Menu.Item>
         <Menu.Divider />
         <Menu.Item startAdornment={<NodesCentered />} onClick={act(onCenter)}>Centre on selection</Menu.Item>
+        {/* 1.26.0: opens the Hierarchy view with this node as its root. */}
+        {onShowHierarchy && (
+          <Menu.Item startAdornment={<NodeTree />} onClick={act(onShowHierarchy)}>Hierarchy from here</Menu.Item>
+        )}
       </Menu>
     </Popover>
   );
@@ -117,9 +122,11 @@ NodeContextMenu.propTypes = {
   onSetPathStart: PropTypes.func.isRequired,
   onSetPathEnd: PropTypes.func.isRequired,
   onCenter: PropTypes.func.isRequired,
+  onShowHierarchy: PropTypes.func,
 };
 
 NodeContextMenu.defaultProps = {
   anchor: null,
   node: null,
+  onShowHierarchy: undefined,
 };
